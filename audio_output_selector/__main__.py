@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Mika Kaukolinna
 """Entry point: `python3 -m audio_output_selector` or `./audio-output-selector`."""
 
 from __future__ import annotations

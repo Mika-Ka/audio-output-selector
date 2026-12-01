@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Mika Kaukolinna
 """Core logic: pactl wrapper, settings and automatic switching.
 
 This module does not depend on GTK, so it can also be run without a user interface

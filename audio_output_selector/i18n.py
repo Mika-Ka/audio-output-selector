@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Mika Kaukolinna
 """User interface languages and translations.
 
 Adding a new language: add the language code and name to the `LANGUAGES` dictionary

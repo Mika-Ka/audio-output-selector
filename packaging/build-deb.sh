@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Mika Kaukolinna
 # Builds an installable Debian/Ubuntu package: dist/audio-output-selector_<version>_all.deb
 #
 #   ./packaging/build-deb.sh
@@ -44,21 +46,38 @@ install -m 644 "data/icons/hicolor/scalable/apps/$APP_ID.svg" \
 
 # Documentation
 install -m 644 README.md README.en.md "$DOC/"
-{
-  echo "audio-output-selector"
-  echo "Copyright (c) $(date +%Y) Mika Kaukolinna"
-  echo "Source: $HOMEPAGE"
-  echo
-  if [ -f LICENSE ]; then
-    cat LICENSE
-  else
-    echo "No license file was found when this package was built."
-  fi
-} > "$DOC/copyright"
-chmod 644 "$DOC/copyright"
+# License: GPL version 3 (GPL-3.0-only). The full text is on every Debian/Ubuntu system in
+# /usr/share/common-licenses/GPL-3, so it is referenced instead of duplicated (Debian policy).
 if [ ! -f LICENSE ]; then
-  echo "WARNING: the repository has no LICENSE file. Without a license others have no right to use or distribute the program." >&2
+  echo "ERROR: the LICENSE file is missing from the repository." >&2
+  exit 1
 fi
+cat > "$DOC/copyright" <<EOF
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: $PKG
+Source: $HOMEPAGE
+
+Files: *
+Copyright: 2026 Mika Kaukolinna
+License: GPL-3
+
+License: GPL-3
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, version 3 of the License.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ You should have received a copy of the GNU General Public License
+ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in "/usr/share/common-licenses/GPL-3".
+EOF
+chmod 644 "$DOC/copyright"
 {
   echo "$PKG ($VERSION) unstable; urgency=low"
   echo

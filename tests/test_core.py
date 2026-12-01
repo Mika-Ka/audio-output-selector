@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Mika Kaukolinna
 import tempfile
 import unittest
 from pathlib import Path

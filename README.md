@@ -160,4 +160,9 @@ Rakenne:
 - `data/` – pikakuvakkeen ja systemd-palvelun mallit sekä kuvake (SVG), joita `install.sh` ja paketti käyttävät
 - `packaging/build-deb.sh` – rakentaa `.deb`-paketin
 - `tests/` – yksikkötestit
-- `PLAN.md` – alkuperäinen suunnitelma
+
+## Lisenssi
+
+Tämä ohjelma on vapaa ohjelmisto: voit levittää ja muokata sitä [GNU General Public License](https://www.gnu.org/licenses/gpl-3.0.html) -lisenssin version 3 ehdoilla (`GPL-3.0-only`). Ohjelmaa jaetaan siinä toivossa, että se on hyödyllinen, mutta ilman mitään takuuta. Lisenssin koko teksti on tiedostossa [LICENSE](LICENSE).
+
+Copyright (C) 2026 Mika Kaukolinna

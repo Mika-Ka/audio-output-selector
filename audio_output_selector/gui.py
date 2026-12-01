@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Mika Kaukolinna
 """GTK4 user interface for the settings and for showing the current audio output."""
 
 from __future__ import annotations

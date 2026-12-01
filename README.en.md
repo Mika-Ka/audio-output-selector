@@ -160,4 +160,9 @@ Structure:
 - `data/` – templates for the launcher and the systemd service, and the icon (SVG), used by `install.sh` and the package
 - `packaging/build-deb.sh` – builds the `.deb` package
 - `tests/` – unit tests
-- `PLAN.md` – the original plan (in Finnish)
+
+## License
+
+This program is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License](https://www.gnu.org/licenses/gpl-3.0.html) as published by the Free Software Foundation, version 3 of the License (`GPL-3.0-only`). This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY. The full license text is in the file [LICENSE](LICENSE).
+
+Copyright (C) 2026 Mika Kaukolinna

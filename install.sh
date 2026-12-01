@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Mika Kaukolinna
 # Installs the application icon and launcher (and optionally a systemd service) for the current user.
 #
 #   ./install.sh            icon + application menu launcher (GUI)
