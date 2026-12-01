@@ -9,9 +9,10 @@ from typing import Optional
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from .core import (  # noqa: E402
+    APP_ID,
     BLUEZ_PREFIX,
     Config,
     State,
@@ -20,27 +21,39 @@ from .core import (  # noqa: E402
     is_autostart_enabled,
     set_autostart,
 )
+from .i18n import AUTO, LANGUAGES, set_language, tr  # noqa: E402
 
-APP_ID = "fi.mika.AudioOutputSelector"
-LAUNCHER = Path(__file__).resolve().parent.parent / "audio-output-selector"
-BLUEZ_LABEL = "Bluetooth-laitteet (kaikki)"
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+LAUNCHER = PROJECT_DIR / "audio-output-selector"
+ICON_DIR = PROJECT_DIR / "data" / "icons"  # sisältää hicolor/scalable/apps/<APP_ID>.svg
 
 
 class MainWindow(Gtk.ApplicationWindow):
     def __init__(self, app: "Application", switcher: Switcher, config: Config) -> None:
-        super().__init__(application=app, title="Äänilähdön vaihtaja")
+        super().__init__(application=app)
+        self.app = app
         self.switcher = switcher
         self.config = config
         self.state: Optional[State] = None
-        self._descriptions: dict[str, str] = {BLUEZ_PREFIX: BLUEZ_LABEL}
+        self._descriptions: dict[str, str] = {}
         self._add_options: list[str] = []
+        # Kielivalinnat: "auto" ensin, sitten tuetut kielet.
+        self._language_codes: list[str] = [AUTO, *LANGUAGES]
 
-        self.set_default_size(480, 600)
+        self.set_default_size(480, 640)
+        self.connect("close-request", self._on_close_request)
+        self._build()
+
+    # -- ikkunan rakennus (kutsutaan uudelleen kielen vaihtuessa)
+
+    def _build(self) -> None:
+        self.set_title(tr("app_title"))
+
         header = Gtk.HeaderBar()
         self.set_titlebar(header)
-        quit_button = Gtk.Button(label="Lopeta ohjelma")
-        quit_button.set_tooltip_text("Sulkee ohjelman kokonaan (ikkunan sulkeminen jättää sen taustalle)")
-        quit_button.connect("clicked", lambda _b: app.quit())
+        quit_button = Gtk.Button(label=tr("quit_button"))
+        quit_button.set_tooltip_text(tr("quit_tooltip"))
+        quit_button.connect("clicked", lambda _b: self.app.quit())
         header.pack_end(quit_button)
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -49,7 +62,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.set_child(root)
 
         # Nykyinen äänilähtö
-        caption = Gtk.Label(label="Nykyinen äänilähtö", xalign=0)
+        caption = Gtk.Label(label=tr("current_output"), xalign=0)
         caption.add_css_class("dim-label")
         self.current_label = Gtk.Label(label="–", xalign=0, wrap=True, selectable=True)
         self.current_label.add_css_class("title-3")
@@ -57,13 +70,12 @@ class MainWindow(Gtk.ApplicationWindow):
         root.append(self.current_label)
 
         # Kytkimet
-        root.append(self._switch_row(
-            "Vaihda äänilähtö automaattisesti", self.config.enabled, self._on_enabled_toggled))
-        root.append(self._switch_row(
-            "Käynnistä kirjautuessa taustalle", is_autostart_enabled(), self._on_autostart_toggled))
+        root.append(self._switch_row(tr("auto_switch"), self.config.enabled, self._on_enabled_toggled))
+        root.append(self._switch_row(tr("autostart"), is_autostart_enabled(), self._on_autostart_toggled))
+        root.append(self._language_row())
 
         # Prioriteettilista
-        title = Gtk.Label(label="Prioriteettijärjestys (ylin ensin)", xalign=0)
+        title = Gtk.Label(label=tr("priority_title"), xalign=0)
         title.add_css_class("heading")
         root.append(title)
 
@@ -76,21 +88,31 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Lisäys
         add_box = Gtk.Box(spacing=6)
-        self.dropdown = Gtk.DropDown(model=Gtk.StringList(), hexpand=True)
-        add_button = Gtk.Button(label="Lisää listalle")
+        self.add_dropdown = Gtk.DropDown(model=Gtk.StringList(), hexpand=True)
+        add_button = Gtk.Button(label=tr("add_button"))
         add_button.connect("clicked", self._on_add_clicked)
-        add_box.append(self.dropdown)
+        add_box.append(self.add_dropdown)
         add_box.append(add_button)
         root.append(add_box)
 
-        apply_button = Gtk.Button(label="Käytä prioriteettia nyt")
-        apply_button.set_tooltip_text("Valitsee listan parhaan saatavilla olevan laitteen heti")
+        apply_button = Gtk.Button(label=tr("apply_button"))
+        apply_button.set_tooltip_text(tr("apply_tooltip"))
         apply_button.connect("clicked", lambda _b: self.switcher.apply_now())
         root.append(apply_button)
 
-        self.connect("close-request", self._on_close_request)
+        self._rebuild()
 
-    # -- apurit
+    def _language_row(self) -> Gtk.Box:
+        box = Gtk.Box(spacing=12)
+        box.append(Gtk.Label(label=tr("language"), xalign=0, hexpand=True))
+        names = [tr("language_auto") if code == AUTO else LANGUAGES[code] for code in self._language_codes]
+        dropdown = self.language_dropdown = Gtk.DropDown(
+            model=Gtk.StringList.new(names), valign=Gtk.Align.CENTER)
+        current = self.config.language if self.config.language in self._language_codes else AUTO
+        dropdown.set_selected(self._language_codes.index(current))
+        dropdown.connect("notify::selected", self._on_language_selected)  # vasta valinnan asettamisen jälkeen
+        box.append(dropdown)
+        return box
 
     @staticmethod
     def _switch_row(text: str, active: bool, handler) -> Gtk.Box:
@@ -101,18 +123,21 @@ class MainWindow(Gtk.ApplicationWindow):
         box.append(switch)
         return box
 
+    # -- apurit
+
     def _label_for(self, name: str) -> str:
+        if name == BLUEZ_PREFIX:
+            return tr("bluetooth_all")
         return self._descriptions.get(name, name)
 
     def _save(self) -> None:
         try:
             self.config.save()
         except OSError as exc:
-            self._show_error(f"Asetusten tallennus epäonnistui: {exc}")
+            self._show_error(tr("err_save", error=exc))
 
     def _show_error(self, message: str) -> None:
-        dialog = Gtk.AlertDialog(message=message)
-        dialog.show(self)
+        Gtk.AlertDialog(message=message).show(self)
 
     # -- tapahtumankäsittelijät
 
@@ -130,10 +155,27 @@ class MainWindow(Gtk.ApplicationWindow):
         try:
             set_autostart(switch.get_active(), LAUNCHER, sys.executable)
         except OSError as exc:
-            self._show_error(f"Automaattikäynnistyksen asetus epäonnistui: {exc}")
+            self._show_error(tr("err_autostart", error=exc))
+
+    def _on_language_selected(self, dropdown: Gtk.DropDown, _pspec) -> None:
+        index = dropdown.get_selected()
+        if index == Gtk.INVALID_LIST_POSITION or index >= len(self._language_codes):
+            return
+        code = self._language_codes[index]
+        if code == self.config.language:
+            return
+        self.config.language = code
+        self._save()
+        set_language(code)
+        # Rakennetaan ikkuna uudelleen vasta, kun tämä signaali on käsitelty (vanha pudotusvalikko tuhoutuu).
+        GLib.idle_add(self._rebuild_ui)
+
+    def _rebuild_ui(self) -> bool:
+        self._build()
+        return GLib.SOURCE_REMOVE
 
     def _on_add_clicked(self, _button) -> None:
-        index = self.dropdown.get_selected()
+        index = self.add_dropdown.get_selected()
         if index == Gtk.INVALID_LIST_POSITION or index >= len(self._add_options):
             return
         self.config.priority.append(self._add_options[index])
@@ -182,7 +224,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 if not any(entry_matches(e, sink.name) for e in priority):
                     options.append(sink.name)
         self._add_options = options
-        self.dropdown.set_model(Gtk.StringList.new([self._label_for(n) for n in options]))
+        self.add_dropdown.set_model(Gtk.StringList.new([self._label_for(n) for n in options]))
 
     def _build_row(self, index: int, entry: str, available: set[str], default: str, total: int) -> Gtk.Widget:
         box = Gtk.Box(spacing=6)
@@ -193,7 +235,8 @@ class MainWindow(Gtk.ApplicationWindow):
         title = Gtk.Label(label=f"{index + 1}. {self._label_for(entry)}", xalign=0, wrap=True)
         in_use = bool(default) and entry_matches(entry, default)
         connected = any(entry_matches(entry, name) for name in available)
-        status = "käytössä" if in_use else ("kytkettynä" if connected else "ei kytkettynä")
+        status = tr("status_in_use") if in_use else (
+            tr("status_connected") if connected else tr("status_disconnected"))
         subtitle = Gtk.Label(label=status, xalign=0)
         subtitle.add_css_class("dim-label")
         subtitle.add_css_class("caption")
@@ -202,9 +245,9 @@ class MainWindow(Gtk.ApplicationWindow):
         box.append(text)
 
         for icon, tooltip, handler, enabled in (
-            ("go-up-symbolic", "Siirrä ylemmäs", lambda _b, i=index: self._move(i, -1), index > 0),
-            ("go-down-symbolic", "Siirrä alemmas", lambda _b, i=index: self._move(i, 1), index < total - 1),
-            ("list-remove-symbolic", "Poista listalta", lambda _b, i=index: self._remove(i), True),
+            ("go-up-symbolic", tr("move_up"), lambda _b, i=index: self._move(i, -1), index > 0),
+            ("go-down-symbolic", tr("move_down"), lambda _b, i=index: self._move(i, 1), index < total - 1),
+            ("list-remove-symbolic", tr("remove"), lambda _b, i=index: self._remove(i), True),
         ):
             button = Gtk.Button.new_from_icon_name(icon)
             button.set_tooltip_text(tooltip)
@@ -235,6 +278,11 @@ class Application(Gtk.Application):
 
     def do_startup(self) -> None:
         Gtk.Application.do_startup(self)
+        # Ikkunan kuvake toimii myös ilman asennusta, kun kuvakehakemisto lisätään hakupolulle.
+        display = Gdk.Display.get_default()
+        if display is not None:
+            Gtk.IconTheme.get_for_display(display).add_search_path(str(ICON_DIR))
+            Gtk.Window.set_default_icon_name(APP_ID)
         self.hold()  # pidä ohjelma käynnissä myös ilman ikkunaa
         self.switcher.start()
 

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Audio Output Switcher
+Name[fi]=Äänilähdön vaihtaja
+Comment=Automatically switches the audio output to Bluetooth headphones and back
+Comment[fi]=Vaihtaa äänilähdön automaattisesti BT-kuulokkeisiin ja takaisin
+Exec=@LAUNCHER@
+Icon=fi.mika.AudioOutputSelector
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;

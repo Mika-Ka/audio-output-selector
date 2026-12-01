@@ -40,7 +40,9 @@ Ohjelma on yksi taustaprosessi. Jos se on jo käynnissä, uusi käynnistys avaa 
 ./install.sh
 ```
 
-Tämän jälkeen ohjelma löytyy sovellusvalikosta nimellä "Äänilähdön vaihtaja". Poisto: `./install.sh --uninstall`.
+Tämän jälkeen ohjelma löytyy sovellusvalikosta nimellä "Äänilähdön vaihtaja" (englanniksi "Audio Output Switcher"). Asennus tallentaa pikakuvakkeen ja ohjelman oman kuvakkeen (kuulokkeet) hakemistoon `~/.local/share`. Poisto: `./install.sh --uninstall`.
+
+**Ikonipalkin kuvake:** ilman asennusta GNOME ei tunnista ikkunaa ja näyttää ikonipalkissa yleisen hammasratasikonin. Aja siksi `./install.sh` kerran ja käynnistä ohjelma uudelleen. Jos kuvake ei vaihdu heti, kirjaudu ulos ja takaisin sisään. Kuvake on tiedostossa `data/icons/hicolor/scalable/apps/fi.mika.AudioOutputSelector.svg`, ja sen voi vaihtaa omaksi (säilytä tiedoston nimi).
 
 ### Käynnistys kirjautuessa
 
@@ -58,6 +60,7 @@ Vaihtoehtoja on kaksi. Älä käytä molempia yhtä aikaa.
 - **Nykyinen äänilähtö** – näyttää, mikä laite on juuri nyt oletuksena.
 - **Vaihda äänilähtö automaattisesti** – päälle/pois-kytkin. Kun kytkin laitetaan päälle, prioriteettilistan paras laite valitaan heti.
 - **Käynnistä kirjautuessa taustalle** – lisää tai poistaa automaattikäynnistyksen.
+- **Kieli** – valitse käyttöliittymän kieli: *Automaattinen (järjestelmän kieli)*, *Suomi* tai *English*. Kieli vaihtuu heti ilman uudelleenkäynnistystä, ja valinta tallennetaan.
 - **Prioriteettijärjestys** – ylin laite on ensisijainen. Kullakin rivillä näkyy, onko laite *käytössä*, *kytkettynä* vai *ei kytkettynä*.
   - Nuolipainikkeilla siirrät laitetta ylös tai alas, miinuspainikkeella poistat sen listalta.
   - Alapuolen valikosta ja napista **Lisää listalle** lisäät laitteen. Valinnassa on myös "Bluetooth-laitteet (kaikki)", joka vastaa mitä tahansa BT-kuuloketta.
@@ -65,6 +68,18 @@ Vaihtoehtoja on kaksi. Älä käytä molempia yhtä aikaa.
 - **Lopeta ohjelma** (otsikkopalkissa) – sulkee ohjelman kokonaan. Ikkunan sulkeminen vain piilottaa ikkunan, ja ohjelma jää taustalle.
 
 Tray-ikonia ei ole, koska GNOME vaatisi sitä varten erillisen laajennuksen.
+
+## Kieli
+
+Käyttöliittymä on suomeksi ja englanniksi. Oletuksena (`auto`) kieli päätellään järjestelmän kielestä (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`): suomenkielisellä järjestelmällä käyttöliittymä on suomeksi, muuten englanniksi. Kielen voi vaihtaa ikkunan "Kieli"-valinnasta tai asetustiedoston `language`-kentästä. Se vaikuttaa myös komentorivin `--help`-tekstiin.
+
+Lokiviestit ja virheilmoitukset terminaalissa ovat aina englanniksi.
+
+### Uuden kielen lisääminen
+
+1. Lisää kielikoodi ja kielen oma nimi `LANGUAGES`-sanakirjaan tiedostossa `audio_output_selector/i18n.py`.
+2. Kopioi `STRINGS["en"]` uudeksi kielelle samalla koodilla ja käännä tekstit. Älä muuta avaimia tai `{paikkamerkkejä}`.
+3. Aja testit. Ne varmistavat, että kaikilla kielillä on samat avaimet ja paikkamerkit.
 
 ## Miten vaihto toimii
 
@@ -89,11 +104,13 @@ Tallennetaan tiedostoon `~/.config/audio-output-selector/config.json`:
   "priority": [
     "bluez_output.",
     "alsa_output.pci-0000_01_00.1.hdmi-stereo"
-  ]
+  ],
+  "language": "auto"
 }
 ```
 
 - `enabled` – automaattinen vaihto päällä (`true`) tai pois (`false`).
+- `language` – käyttöliittymän kieli: `auto` (järjestelmän kieli), `fi` tai `en`. Puuttuva tai virheellinen arvo tarkoittaa `auto`.
 - `priority` – laitteet prioriteettijärjestyksessä, ylin ensin. Nimi, joka päättyy pisteeseen (esim. `bluez_output.`), vastaa kaikkia laitteita, joiden nimi alkaa sillä. Muut nimet vastaavat vain täsmälleen samannimistä laitetta.
 
 Laitteiden nimet näet komennolla `pactl list short sinks`. Muutokset tiedostoon tulevat voimaan ohjelman uudelleenkäynnistyksen jälkeen.
@@ -103,7 +120,8 @@ Laitteiden nimet näet komennolla `pactl list short sinks`. Muutokset tiedostoon
 - **Vaihto ei tapahdu:** tarkista, että kytkin "Vaihda äänilähtö automaattisesti" on päällä ja että kuulokkeet ovat listalla (tai "Bluetooth-laitteet (kaikki)" on lisätty). Aja `./audio-output-selector -v` ja katso lokista, näkyykö vaihtoja.
 - **Kuulokkeet eivät näy laitteina:** varmista, että kuulokkeet käyttävät A2DP-profiilia (`pactl list short sinks` näyttää `bluez_output.`-alkuisen laitteen).
 - **Ääni vaihtuu mutta jokin sovellus jää vanhaan laitteeseen:** paina "Käytä prioriteettia nyt". Jotkin sovellukset voivat muistaa oman laitevalintansa.
-- **`pactl-komentoa ei löydy`:** asenna `pulseaudio-utils`.
+- **`pactl-komentoa ei löydy` (`pactl not found`):** asenna `pulseaudio-utils`.
+- **Kuulokkeiden nimenä näkyy tekninen nimi (`bluez_output.…`):** jotkin kuulokkeet ilmoittavat PipeWirelle nimekseen `(null)`. Ohjelma käyttää silloin laitteen teknistä nimeä. Toiminta ei muutu.
 
 ## Kehitys
 
@@ -117,7 +135,8 @@ Rakenne:
 
 - `audio_output_selector/core.py` – pactl-kääre, asetukset ja vaihtologiikka (ei GTK-riippuvuutta)
 - `audio_output_selector/gui.py` – GTK4-käyttöliittymä
+- `audio_output_selector/i18n.py` – kielet ja käännökset
 - `audio_output_selector/__main__.py` – komentorivi
-- `data/` – pikakuvakkeen ja systemd-palvelun mallit, joita `install.sh` käyttää
+- `data/` – pikakuvakkeen ja systemd-palvelun mallit sekä kuvake (SVG), joita `install.sh` käyttää
 - `tests/` – yksikkötestit
 - `PLAN.md` – alkuperäinen suunnitelma

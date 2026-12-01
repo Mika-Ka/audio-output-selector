@@ -1,5 +1,5 @@
 [Unit]
-Description=Automaattinen äänilähdön vaihto (BT-kuulokkeet <-> HDMI)
+Description=Automatic audio output switcher (Bluetooth headphones <-> HDMI)
 After=pipewire-pulse.service
 Wants=pipewire-pulse.service
 

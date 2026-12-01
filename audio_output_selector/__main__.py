@@ -10,18 +10,18 @@ import threading
 
 from . import __version__
 from .core import Config, Switcher
+from .i18n import set_language, tr
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="audio-output-selector",
-        description="Vaihtaa äänilähdön automaattisesti BT-kuulokkeisiin ja takaisin.",
-    )
-    parser.add_argument("--background", action="store_true",
-                        help="käynnistä taustalle ilman ikkunaa (käytetään automaattikäynnistyksessä)")
-    parser.add_argument("--headless", action="store_true",
-                        help="aja ilman käyttöliittymää (esim. systemd --user -palveluna)")
-    parser.add_argument("-v", "--verbose", action="store_true", help="tulosta lisätietoja")
+    # Asetukset ladataan ensin, jotta --help näkyy valitulla kielellä.
+    config = Config.load()
+    set_language(config.language)
+
+    parser = argparse.ArgumentParser(prog="audio-output-selector", description=tr("cli_description"))
+    parser.add_argument("--background", action="store_true", help=tr("cli_background"))
+    parser.add_argument("--headless", action="store_true", help=tr("cli_headless"))
+    parser.add_argument("-v", "--verbose", action="store_true", help=tr("cli_verbose"))
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
 
@@ -29,7 +29,6 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
-    config = Config.load()
 
     if args.headless:
         switcher = Switcher(config)

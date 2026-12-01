@@ -12,6 +12,7 @@ from audio_output_selector.core import (
     best_sink,
     entry_matches,
     rank,
+    sink_description,
 )
 
 BT = "bluez_output.AA_BB_CC_DD_EE_FF.1"
@@ -170,6 +171,23 @@ class ConfigTests(unittest.TestCase):
         path = Path(tempfile.mkdtemp()) / "config.json"
         path.write_text(f'{{"priority": ["{HDMI}", "{HDMI}"]}}')
         self.assertEqual(Config.load(path).priority, [HDMI])
+
+
+class SinkDescriptionTests(unittest.TestCase):
+    def test_uses_description(self):
+        self.assertEqual(sink_description({"name": BT, "description": "WH-1000XM5"}), "WH-1000XM5")
+
+    def test_null_description_falls_back_to_other_properties(self):
+        item = {"name": BT, "description": "(null)", "properties": {"device.alias": "(null)", "node.nick": "Headset"}}
+        self.assertEqual(sink_description(item), "Headset")
+
+    def test_falls_back_to_technical_name(self):
+        for item in (
+            {"name": BT, "description": "(null)", "properties": {"device.alias": "(null)"}},
+            {"name": BT, "description": "  "},
+            {"name": BT},
+        ):
+            self.assertEqual(sink_description(item), BT)
 
 
 class AutostartTests(unittest.TestCase):

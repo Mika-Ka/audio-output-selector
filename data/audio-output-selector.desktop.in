@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Äänilähdön vaihtaja
-Comment=Vaihtaa äänilähdön automaattisesti BT-kuulokkeisiin ja takaisin
-Exec=@LAUNCHER@
-Icon=audio-headphones
-Terminal=false
-Categories=AudioVideo;Audio;Settings;

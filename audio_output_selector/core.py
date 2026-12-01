@@ -18,9 +18,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Protocol
 
+from .i18n import AUTO, is_valid_setting
+
+# Lokiviestit ja virheilmoitukset ovat aina englanniksi (kehittäjille), käyttöliittymä on käännetty.
 log = logging.getLogger("audio-output-selector")
 
 APP_NAME = "audio-output-selector"
+# Sovellustunniste. Sama nimi on kuvakkeen ja .desktop-tiedoston nimenä, jotta GNOME
+# yhdistää ikkunan oikeaan kuvakkeeseen (muuten ikoniksi tulee yleinen hammasratas).
+APP_ID = "fi.mika.AudioOutputSelector"
 BLUEZ_PREFIX = "bluez_output."
 
 # Viive, jolla peräkkäiset laitetapahtumat yhdistetään (BT-laite lähettää usein useita).
@@ -45,6 +51,27 @@ class Sink:
     name: str
     description: str
     state: str = ""
+
+
+def _usable_name(value: object) -> bool:
+    """Jotkin BT-laitteet ilmoittavat nimekseen tyhjän tai merkkijonon "(null)"."""
+    return isinstance(value, str) and value.strip() not in ("", "(null)")
+
+
+def sink_description(item: dict) -> str:
+    """Valitsee laitteelle luettavan nimen pactlin JSON-tiedoista; viimeisenä keinona tekninen nimi."""
+    properties = item.get("properties") or {}
+    candidates = (
+        item.get("description"),
+        properties.get("device.alias"),
+        properties.get("device.description"),
+        properties.get("node.description"),
+        properties.get("node.nick"),
+    )
+    for candidate in candidates:
+        if _usable_name(candidate):
+            return candidate.strip()
+    return item["name"]
 
 
 class Backend(Protocol):
@@ -74,21 +101,17 @@ class PactlBackend:
                 check=False,
             )
         except FileNotFoundError as exc:
-            raise PactlError("pactl-komentoa ei löydy (asenna pulseaudio-utils)") from exc
+            raise PactlError("pactl not found (install pulseaudio-utils)") from exc
         except subprocess.TimeoutExpired as exc:
-            raise PactlError(f"pactl {' '.join(args)} aikakatkaistiin") from exc
+            raise PactlError(f"pactl {' '.join(args)} timed out") from exc
         if result.returncode != 0:
-            raise PactlError(result.stderr.strip() or f"pactl {' '.join(args)} epäonnistui")
+            raise PactlError(result.stderr.strip() or f"pactl {' '.join(args)} failed")
         return result.stdout
 
     def list_sinks(self) -> list[Sink]:
         data = json.loads(self._run("--format=json", "list", "sinks"))
         return [
-            Sink(
-                name=item["name"],
-                description=item.get("description") or item["name"],
-                state=str(item.get("state", "")),
-            )
+            Sink(name=item["name"], description=sink_description(item), state=str(item.get("state", "")))
             for item in data
         ]
 
@@ -103,7 +126,7 @@ class PactlBackend:
         try:
             listing = self._run("list", "short", "sink-inputs")
         except PactlError as exc:
-            log.warning("Soivien äänien listaus epäonnistui: %s", exc)
+            log.warning("Listing playing streams failed: %s", exc)
             return
         for line in listing.splitlines():
             input_id = line.split("\t", 1)[0].strip()
@@ -112,7 +135,7 @@ class PactlBackend:
             try:
                 self._run("move-sink-input", input_id, name)
             except PactlError as exc:
-                log.debug("Äänen %s siirto epäonnistui: %s", input_id, exc)
+                log.debug("Moving stream %s failed: %s", input_id, exc)
 
 
 # --------------------------------------------------------------------------- asetukset
@@ -134,6 +157,7 @@ class Config:
 
     enabled: bool = True
     priority: list[str] = field(default_factory=lambda: [BLUEZ_PREFIX])
+    language: str = AUTO  # "auto" (järjestelmän kieli) tai kielikoodi, esim. "fi" / "en"
     path: Path = field(default_factory=config_path, repr=False, compare=False)
 
     @classmethod
@@ -145,18 +169,20 @@ class Config:
         except FileNotFoundError:
             return config
         except (OSError, ValueError) as exc:
-            log.warning("Asetustiedoston %s luku epäonnistui (%s), käytetään oletuksia", path, exc)
+            log.warning("Reading config file %s failed (%s), using defaults", path, exc)
             return config
         if isinstance(raw, dict):
             if isinstance(raw.get("enabled"), bool):
                 config.enabled = raw["enabled"]
+            if is_valid_setting(raw.get("language")):
+                config.language = raw["language"]
             priority = raw.get("priority")
             if isinstance(priority, list) and all(isinstance(p, str) and p for p in priority):
                 config.priority = _dedupe(priority)
         return config
 
     def save(self) -> None:
-        payload = {"enabled": self.enabled, "priority": list(self.priority)}
+        payload = {"enabled": self.enabled, "priority": list(self.priority), "language": self.language}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Kirjoitetaan väliaikaistiedostoon ja nimetään uudelleen, ettei tiedosto jää kesken.
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".config-", suffix=".tmp")
@@ -282,15 +308,15 @@ class Switcher:
         try:
             default = self.backend.get_default_sink()
         except PactlError as exc:
-            log.warning("Oletuslaitteen luku epäonnistui: %s", exc)
+            log.warning("Reading the default sink failed: %s", exc)
             return
         if default and rank(default, self.config.priority) is None:
-            log.info("Lisätään varalaitteeksi %s", default)
+            log.info("Adding %s as the fallback device", default)
             self.config.priority.append(default)
             try:
                 self.config.save()
             except OSError as exc:
-                log.warning("Asetusten tallennus epäonnistui: %s", exc)
+                log.warning("Saving the config failed: %s", exc)
 
     def _subscriber(self) -> None:
         """Lukee `pactl subscribe` -tapahtumia ja käynnistää komennon uudelleen, jos se kuolee."""
@@ -311,10 +337,10 @@ class Switcher:
                         self._queue.put("refresh")
                 self._proc.wait()
             except OSError as exc:
-                log.error("pactl subscribe -käynnistys epäonnistui: %s", exc)
+                log.error("Starting pactl subscribe failed: %s", exc)
             if self._stop.is_set():
                 break
-            log.warning("pactl subscribe päättyi, yritetään uudelleen")
+            log.warning("pactl subscribe exited, retrying")
             # Äänipalvelu on voinut käynnistyä uudelleen: tarkistetaan tilanne sen jälkeen.
             if self._stop.wait(2.0):
                 break
@@ -336,7 +362,7 @@ class Switcher:
             # time.time() jatkaa kulkuaan koneen nukkuessa, time.monotonic() ei.
             now_wall = time.time()
             if now_wall - last_wall > WATCHDOG_SECONDS * 3:
-                log.info("Herätys unitilasta havaittu")
+                log.info("Wake from suspend detected")
                 pending.add("reconcile")
                 deadline = time.monotonic() + WAKE_DELAY_SECONDS
             last_wall = now_wall
@@ -360,9 +386,9 @@ class Switcher:
             else:
                 self._notify(self.snapshot())
         except PactlError as exc:
-            log.warning("Äänipalvelun luku epäonnistui: %s", exc)
+            log.warning("Reading the audio server state failed: %s", exc)
         except Exception:  # säie ei saa kuolla yllättävään virheeseen
-            log.exception("Odottamaton virhe")
+            log.exception("Unexpected error")
 
     def reconcile(self, force: bool = False) -> None:
         state = self.snapshot()
@@ -391,7 +417,7 @@ class Switcher:
 
         self._last_default = state.default
         if target is not None and target != state.default:
-            log.info("Vaihdetaan äänilähdöksi %s", target)
+            log.info("Switching the audio output to %s", target)
             self.backend.set_default_sink(target)
             self.backend.move_inputs(target)
             self._last_default = target
@@ -406,7 +432,7 @@ class Switcher:
             try:
                 self.on_update(state)
             except Exception:
-                log.exception("on_update epäonnistui")
+                log.exception("on_update callback failed")
 
 
 # --------------------------------------------------------------------------- automaattikäynnistys
@@ -442,10 +468,12 @@ def set_autostart(enabled: bool, launcher: Path, python: str) -> None:
     path.write_text(
         "[Desktop Entry]\n"
         "Type=Application\n"
-        "Name=Äänilähdön vaihtaja\n"
-        "Comment=Vaihtaa äänilähdön automaattisesti BT-kuulokkeisiin\n"
+        "Name=Audio Output Switcher\n"
+        "Name[fi]=Äänilähdön vaihtaja\n"
+        "Comment=Automatically switches the audio output to Bluetooth headphones\n"
+        "Comment[fi]=Vaihtaa äänilähdön automaattisesti BT-kuulokkeisiin\n"
         f"Exec={autostart_exec(launcher, python)}\n"
-        "Icon=audio-headphones\n"
+        f"Icon={APP_ID}\n"
         "Terminal=false\n"
         "X-GNOME-Autostart-enabled=true\n",
         encoding="utf-8",
