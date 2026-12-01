@@ -27,7 +27,7 @@ There are no other dependencies to install.
 There is a ready-made installation package for Ubuntu that you can download and install without cloning the repository:
 
 ```bash
-sudo apt install ./audio-output-selector_1.0.0_all.deb
+sudo apt install ./audio-output-selector_1.0.1_all.deb
 ```
 
 `apt` installs the required dependencies (`python3-gi`, `gir1.2-gtk-4.0`, `pulseaudio-utils`) automatically. After installation the program is available in the application menu and with the command `audio-output-selector`. A systemd service is also included, but it is not enabled by default: `systemctl --user enable --now audio-output-selector`. To remove: `sudo apt remove audio-output-selector`. Your settings (`~/.config/audio-output-selector/`) are left in place when removing.

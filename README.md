@@ -27,7 +27,7 @@ Muita asennettavia riippuvuuksia ei ole.
 Ubuntulle on valmis asennuspaketti, jonka voi ladata ja asentaa ilman hakemiston kloonausta:
 
 ```bash
-sudo apt install ./audio-output-selector_1.0.0_all.deb
+sudo apt install ./audio-output-selector_1.0.1_all.deb
 ```
 
 `apt` asentaa tarvittavat riippuvuudet (`python3-gi`, `gir1.2-gtk-4.0`, `pulseaudio-utils`) automaattisesti. Asennuksen jälkeen ohjelma löytyy sovellusvalikosta ja komennolla `audio-output-selector`. Mukana tulee myös systemd-palvelu, joka ei ole oletuksena päällä: `systemctl --user enable --now audio-output-selector`. Poisto: `sudo apt remove audio-output-selector`. Asetukset (`~/.config/audio-output-selector/`) jäävät poistossa paikoilleen.
