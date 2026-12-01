@@ -76,12 +76,12 @@ class SwitcherTests(unittest.TestCase):
         sw.reconcile()
         self.assertEqual(backend.default, HDMI)
 
-        backend.sinks.append(BT)  # kuulokkeet kytketään
+        backend.sinks.append(BT)  # the headphones are connected
         sw.reconcile()
         self.assertEqual(backend.default, BT)
 
-        backend.sinks.remove(BT)  # kuulokkeet sammutetaan
-        backend.default = HDMI  # (PipeWire voi vaihtaa itsekin)
+        backend.sinks.remove(BT)  # the headphones are turned off
+        backend.default = HDMI  # (PipeWire may also switch on its own)
         sw.reconcile()
         self.assertEqual(backend.default, HDMI)
 
@@ -92,14 +92,14 @@ class SwitcherTests(unittest.TestCase):
         sw.reconcile()
         self.assertEqual(backend.default, BT)
         backend.sinks.remove(BT)
-        backend.default = SPEAKER  # PipeWire valitsi jonkin muun
+        backend.default = SPEAKER  # PipeWire picked something else
         sw.reconcile()
         self.assertEqual(backend.default, HDMI)
 
     def test_manual_choice_is_kept_when_nothing_changes(self):
         sw, backend = make_switcher([HDMI, BT], BT)
         sw.reconcile()
-        backend.default = HDMI  # käyttäjä valitsi HDMI:n käsin
+        backend.default = HDMI  # the user picked HDMI manually
         sw.reconcile()
         self.assertEqual(backend.default, HDMI)
 
@@ -115,7 +115,7 @@ class SwitcherTests(unittest.TestCase):
         sw.reconcile()
         backend.sinks.append(BT2)
         sw.reconcile()
-        # Sama prioriteetti: ei vaihdeta, koska uusi ei ole ylempänä.
+        # Equal priority: no switch, because the new device is not higher up.
         self.assertEqual(backend.default, BT)
 
     def test_disabled_does_nothing(self):

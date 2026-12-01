@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Asentaa sovelluskuvakkeen (ja halutessa systemd-palvelun) nykyiselle käyttäjälle.
+# Installs the application icon and launcher (and optionally a systemd service) for the current user.
 #
-#   ./install.sh            kuvake + sovellusvalikon pikakuvake (GUI)
-#   ./install.sh --service  GUI:ton systemd --user -palvelu
+#   ./install.sh            icon + application menu launcher (GUI)
+#   ./install.sh --service  systemd --user service without a GUI
 #   ./install.sh --uninstall
 #
-# Pikakuvake ja kuvake asennetaan sovellustunnisteen nimellä (fi.mika.AudioOutputSelector),
-# jotta GNOME yhdistää ikkunan kuvakkeeseen eikä näytä yleistä hammasratasta.
-# Käynnistä jo käynnissä oleva ohjelma uudelleen asennuksen jälkeen.
+# The launcher and icon are installed under the application ID (fi.mika.AudioOutputSelector)
+# so that GNOME matches the window to the icon instead of showing a generic gear.
+# Restart the program if it is already running after installing.
 #
-# Älä käytä palvelua ja GUI:n "Käynnistä kirjautuessa" -asetusta yhtä aikaa.
+# Do not use the service and the GUI's "Start in the background at login" setting at the same time.
 set -euo pipefail
 
 APP_ID="fi.mika.AudioOutputSelector"
@@ -35,7 +35,7 @@ case "${1:-}" in
           "$ICON_FILE" "$UNITS/audio-output-selector.service"
     systemctl --user daemon-reload 2>/dev/null || true
     refresh_caches
-    echo "Poistettu."
+    echo "Removed."
     ;;
   --service)
     chmod +x "$LAUNCHER"
@@ -43,21 +43,21 @@ case "${1:-}" in
     render "$DIR/data/audio-output-selector.service.in" "$UNITS/audio-output-selector.service"
     systemctl --user daemon-reload
     systemctl --user enable --now audio-output-selector.service
-    echo "Palvelu käynnissä. Lokit: journalctl --user -u audio-output-selector -f"
+    echo "Service is running. Logs: journalctl --user -u audio-output-selector -f"
     ;;
   "")
     chmod +x "$LAUNCHER"
     mkdir -p "$APPS" "$(dirname "$ICON_FILE")"
     cp "$DIR/data/icons/hicolor/scalable/apps/$APP_ID.svg" "$ICON_FILE"
     render "$DIR/data/$APP_ID.desktop.in" "$APPS/$APP_ID.desktop"
-    rm -f "$APPS/audio-output-selector.desktop"  # vanhan version nimi
+    rm -f "$APPS/audio-output-selector.desktop"  # name used by the old version
     refresh_caches
-    echo "Asennettu: $APPS/$APP_ID.desktop"
-    echo "Asennettu: $ICON_FILE"
-    echo "Käynnistä ohjelma uudelleen, jotta uusi kuvake tulee näkyviin."
+    echo "Installed: $APPS/$APP_ID.desktop"
+    echo "Installed: $ICON_FILE"
+    echo "Restart the program so that the new icon is shown."
     ;;
   *)
-    echo "Tuntematon valinta: $1" >&2
+    echo "Unknown option: $1" >&2
     exit 1
     ;;
 esac

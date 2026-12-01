@@ -1,4 +1,4 @@
-"""Käynnistyspiste: `python3 -m audio_output_selector` tai `./audio-output-selector`."""
+"""Entry point: `python3 -m audio_output_selector` or `./audio-output-selector`."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from .i18n import set_language, tr
 
 
 def main(argv: list[str] | None = None) -> int:
-    # Asetukset ladataan ensin, jotta --help näkyy valitulla kielellä.
+    # Load the settings first so that --help is shown in the selected language.
     config = Config.load()
     set_language(config.language)
 
@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
         switcher.stop()
         return 0
 
-    from .gui import run  # tuodaan vasta tässä, ettei --headless vaadi GTK:ta
+    from .gui import run  # imported only here so that --headless does not require GTK
 
     return run(config, args.background)
 

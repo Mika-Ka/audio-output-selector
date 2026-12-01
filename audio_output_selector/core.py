@@ -1,7 +1,7 @@
-"""Ydinlogiikka: pactl-kääre, asetukset ja automaattinen vaihto.
+"""Core logic: pactl wrapper, settings and automatic switching.
 
-Tämä moduuli ei riipu GTK:sta, joten sitä voi ajaa myös ilman käyttöliittymää
-(`--headless`) ja testata yksikkötesteillä.
+This module does not depend on GTK, so it can also be run without a user interface
+(`--headless`) and tested with unit tests.
 """
 
 from __future__ import annotations
@@ -20,20 +20,20 @@ from typing import Callable, Iterable, Optional, Protocol
 
 from .i18n import AUTO, is_valid_setting
 
-# Lokiviestit ja virheilmoitukset ovat aina englanniksi (kehittäjille), käyttöliittymä on käännetty.
+# Log messages and error messages are always in English (for developers); the user interface is translated.
 log = logging.getLogger("audio-output-selector")
 
 APP_NAME = "audio-output-selector"
-# Sovellustunniste. Sama nimi on kuvakkeen ja .desktop-tiedoston nimenä, jotta GNOME
-# yhdistää ikkunan oikeaan kuvakkeeseen (muuten ikoniksi tulee yleinen hammasratas).
+# Application ID. The same name is used for the icon and the .desktop file so that GNOME
+# matches the window to the right icon (otherwise a generic gear icon is shown).
 APP_ID = "fi.mika.AudioOutputSelector"
 BLUEZ_PREFIX = "bluez_output."
 
-# Viive, jolla peräkkäiset laitetapahtumat yhdistetään (BT-laite lähettää usein useita).
+# Delay used to merge consecutive device events (a BT device often sends several).
 DEBOUNCE_SECONDS = 0.5
-# Valvontasilmukan tahti. Jos silmukka "hyppää" selvästi tätä pidemmän ajan, kone on nukkunut.
+# Tick interval of the watchdog loop. If the loop "jumps" clearly longer than this, the machine has slept.
 WATCHDOG_SECONDS = 5.0
-# Herätyksen jälkeen odotetaan hetki, että BT-laite ehtii yhdistyä uudelleen.
+# After waking up we wait a moment so that the BT device has time to reconnect.
 WAKE_DELAY_SECONDS = 3.0
 
 _PACTL_ENV = {**os.environ, "LC_ALL": "C"}
@@ -43,7 +43,7 @@ _PACTL_ENV = {**os.environ, "LC_ALL": "C"}
 
 
 class PactlError(RuntimeError):
-    """pactl-komento epäonnistui."""
+    """A pactl command failed."""
 
 
 @dataclass(frozen=True)
@@ -54,12 +54,12 @@ class Sink:
 
 
 def _usable_name(value: object) -> bool:
-    """Jotkin BT-laitteet ilmoittavat nimekseen tyhjän tai merkkijonon "(null)"."""
+    """Some BT devices report an empty name or the string "(null)" as their name."""
     return isinstance(value, str) and value.strip() not in ("", "(null)")
 
 
 def sink_description(item: dict) -> str:
-    """Valitsee laitteelle luettavan nimen pactlin JSON-tiedoista; viimeisenä keinona tekninen nimi."""
+    """Picks a readable name for the device from pactl's JSON data; the technical name is the last resort."""
     properties = item.get("properties") or {}
     candidates = (
         item.get("description"),
@@ -75,7 +75,7 @@ def sink_description(item: dict) -> str:
 
 
 class Backend(Protocol):
-    """Äänipalvelun rajapinta. Testeissä korvataan feikillä."""
+    """Interface to the audio server. Replaced with a fake in the tests."""
 
     def list_sinks(self) -> list[Sink]: ...
 
@@ -87,7 +87,7 @@ class Backend(Protocol):
 
 
 class PactlBackend:
-    """Ohjaa ääntä `pactl`-komennolla (toimii sekä PipeWiren että PulseAudion kanssa)."""
+    """Controls audio with the `pactl` command (works with both PipeWire and PulseAudio)."""
 
     @staticmethod
     def _run(*args: str, timeout: float = 5.0) -> str:
@@ -122,7 +122,7 @@ class PactlBackend:
         self._run("set-default-sink", name)
 
     def move_inputs(self, name: str) -> None:
-        """Siirtää kaikki soivat äänet annettuun laitteeseen."""
+        """Moves all playing streams to the given device."""
         try:
             listing = self._run("list", "short", "sink-inputs")
         except PactlError as exc:
@@ -138,7 +138,7 @@ class PactlBackend:
                 log.debug("Moving stream %s failed: %s", input_id, exc)
 
 
-# --------------------------------------------------------------------------- asetukset
+# --------------------------------------------------------------------------- settings
 
 
 def config_path() -> Path:
@@ -148,16 +148,16 @@ def config_path() -> Path:
 
 @dataclass
 class Config:
-    """Käyttäjän asetukset.
+    """User settings.
 
-    `priority` on prioriteettijärjestyksessä oleva lista laitteiden nimiä. Nimi, joka
-    päättyy pisteeseen (esim. `bluez_output.`), vastaa kaikkia laitteita, joiden nimi
-    alkaa sillä. Muut nimet vastaavat vain täsmälleen samannimistä laitetta.
+    `priority` is a list of device names in priority order. A name that ends with a
+    dot (e.g. `bluez_output.`) matches all devices whose name starts with it. Other
+    names match only a device with exactly the same name.
     """
 
     enabled: bool = True
     priority: list[str] = field(default_factory=lambda: [BLUEZ_PREFIX])
-    language: str = AUTO  # "auto" (järjestelmän kieli) tai kielikoodi, esim. "fi" / "en"
+    language: str = AUTO  # "auto" (system language) or a language code, e.g. "fi" / "en"
     path: Path = field(default_factory=config_path, repr=False, compare=False)
 
     @classmethod
@@ -184,7 +184,7 @@ class Config:
     def save(self) -> None:
         payload = {"enabled": self.enabled, "priority": list(self.priority), "language": self.language}
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        # Kirjoitetaan väliaikaistiedostoon ja nimetään uudelleen, ettei tiedosto jää kesken.
+        # Write to a temporary file and rename it, so that the file is never left half-written.
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".config-", suffix=".tmp")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -209,7 +209,7 @@ def _dedupe(items: Iterable[str]) -> list[str]:
     return result
 
 
-# --------------------------------------------------------------------------- valintalogiikka
+# --------------------------------------------------------------------------- selection logic
 
 
 def entry_matches(entry: str, sink_name: str) -> bool:
@@ -219,7 +219,7 @@ def entry_matches(entry: str, sink_name: str) -> bool:
 
 
 def rank(sink_name: str, priority: list[str]) -> Optional[int]:
-    """Laitteen sijoitus prioriteettilistalla (0 = ylin) tai None, jos ei listalla."""
+    """The device's position in the priority list (0 = highest), or None if it is not on the list."""
     for index, entry in enumerate(priority):
         if entry_matches(entry, sink_name):
             return index
@@ -227,7 +227,7 @@ def rank(sink_name: str, priority: list[str]) -> Optional[int]:
 
 
 def best_sink(candidates: Iterable[str], priority: list[str]) -> Optional[str]:
-    """Palauttaa ehdokkaista prioriteetiltaan ylimmän laitteen."""
+    """Returns the candidate with the highest priority."""
     best: Optional[tuple[int, str]] = None
     for name in candidates:
         r = rank(name, priority)
@@ -236,7 +236,7 @@ def best_sink(candidates: Iterable[str], priority: list[str]) -> Optional[str]:
     return best[1] if best else None
 
 
-# --------------------------------------------------------------------------- vaihtaja
+# --------------------------------------------------------------------------- switcher
 
 
 @dataclass(frozen=True)
@@ -246,14 +246,14 @@ class State:
 
 
 class Switcher:
-    """Kuuntelee äänilaitteiden muutoksia ja vaihtaa oletuslaitteen prioriteettien mukaan.
+    """Listens for audio device changes and switches the default device by priority.
 
-    Säännöt:
-    - Käynnistyessä valitaan prioriteetiltaan paras saatavilla oleva laite.
-    - Kun uusi laite ilmestyy, siirrytään siihen, jos se on prioriteetiltaan korkeampi
-      kuin nykyinen oletuslaite.
-    - Kun aiemmin käytössä ollut laite katoaa, palataan parhaaseen jäljellä olevaan.
-    - Käsin tehtyjä valintoja ei muuteta, ellei laitejoukko muutu.
+    Rules:
+    - On startup the best available device by priority is selected.
+    - When a new device appears, we switch to it if its priority is higher than that
+      of the current default device.
+    - When a device that was in use disappears, we return to the best remaining one.
+    - Manual choices are not changed unless the set of devices changes.
     """
 
     def __init__(
@@ -272,7 +272,7 @@ class Switcher:
         self._known: Optional[set[str]] = None
         self._last_default: Optional[str] = None
 
-    # -- elinkaari
+    # -- lifecycle
 
     def start(self) -> None:
         self._seed_fallback()
@@ -293,16 +293,16 @@ class Switcher:
                 pass
 
     def apply_now(self) -> None:
-        """Valitsee prioriteetiltaan parhaan laitteen heti (ohittaa käsin tehdyn valinnan)."""
+        """Selects the best device by priority right away (overrides a manual choice)."""
         self._queue.put("force")
 
     def snapshot(self) -> State:
         return State(tuple(self.backend.list_sinks()), self.backend.get_default_sink())
 
-    # -- sisäinen
+    # -- internal
 
     def _seed_fallback(self) -> None:
-        """Lisää ensimmäisellä käynnistyksellä nykyinen laite varalaitteeksi (esim. HDMI)."""
+        """On first start, adds the current device as the fallback device (e.g. HDMI)."""
         if any(not entry.endswith(".") for entry in self.config.priority):
             return
         try:
@@ -319,7 +319,7 @@ class Switcher:
                 log.warning("Saving the config failed: %s", exc)
 
     def _subscriber(self) -> None:
-        """Lukee `pactl subscribe` -tapahtumia ja käynnistää komennon uudelleen, jos se kuolee."""
+        """Reads `pactl subscribe` events and restarts the command if it dies."""
         while not self._stop.is_set():
             try:
                 self._proc = subprocess.Popen(
@@ -341,7 +341,7 @@ class Switcher:
             if self._stop.is_set():
                 break
             log.warning("pactl subscribe exited, retrying")
-            # Äänipalvelu on voinut käynnistyä uudelleen: tarkistetaan tilanne sen jälkeen.
+            # The audio server may have restarted: check the situation afterwards.
             if self._stop.wait(2.0):
                 break
             self._queue.put("reconcile")
@@ -359,7 +359,7 @@ class Switcher:
             if self._stop.is_set():
                 break
 
-            # time.time() jatkaa kulkuaan koneen nukkuessa, time.monotonic() ei.
+            # time.time() keeps running while the machine sleeps, time.monotonic() does not.
             now_wall = time.time()
             if now_wall - last_wall > WATCHDOG_SECONDS * 3:
                 log.info("Wake from suspend detected")
@@ -387,7 +387,7 @@ class Switcher:
                 self._notify(self.snapshot())
         except PactlError as exc:
             log.warning("Reading the audio server state failed: %s", exc)
-        except Exception:  # säie ei saa kuolla yllättävään virheeseen
+        except Exception:  # the thread must not die from an unexpected error
             log.exception("Unexpected error")
 
     def reconcile(self, force: bool = False) -> None:
@@ -423,7 +423,7 @@ class Switcher:
             self._last_default = target
             state = State(state.sinks, target)
         elif target is not None:
-            # Sama laite on jo oletuksena, mutta soivat äänet voivat olla muualla.
+            # The device is already the default, but playing streams may be elsewhere.
             self.backend.move_inputs(target)
         self._notify(state)
 
@@ -435,7 +435,7 @@ class Switcher:
                 log.exception("on_update callback failed")
 
 
-# --------------------------------------------------------------------------- automaattikäynnistys
+# --------------------------------------------------------------------------- autostart
 
 
 def autostart_path() -> Path:

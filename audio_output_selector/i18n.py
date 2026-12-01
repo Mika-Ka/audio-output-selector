@@ -1,8 +1,8 @@
-"""Käyttöliittymän kielet ja käännökset.
+"""User interface languages and translations.
 
-Uuden kielen lisäys: lisää kielikoodi ja nimi `LANGUAGES`-sanakirjaan ja kopioi
-`STRINGS["en"]` uudeksi kieleksi käännettynä. Testit varmistavat, että kaikilla
-kielillä on samat avaimet ja samat `{paikkamerkit}`.
+Adding a new language: add the language code and name to the `LANGUAGES` dictionary
+and copy `STRINGS["en"]` as the new language, translated. The tests make sure that
+all languages have the same keys and the same `{placeholders}`.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import re
 AUTO = "auto"
 DEFAULT_LANGUAGE = "en"
 
-# Kielten omat nimet (näytetään aina omalla kielellään).
+# The languages' own names (always shown in their own language).
 LANGUAGES: dict[str, str] = {
     "fi": "Suomi",
     "en": "English",
@@ -80,31 +80,31 @@ _current = DEFAULT_LANGUAGE
 
 
 def is_valid_setting(value: object) -> bool:
-    """Kelpaako arvo asetustiedoston `language`-kentäksi."""
+    """Whether the value is acceptable for the `language` field of the config file."""
     return value == AUTO or (isinstance(value, str) and value in LANGUAGES)
 
 
 def detect_system_language() -> str:
-    """Päättelee kielen ympäristömuuttujista (LANGUAGE, LC_ALL, LC_MESSAGES, LANG)."""
+    """Works out the language from environment variables (LANGUAGE, LC_ALL, LC_MESSAGES, LANG)."""
     for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         value = os.environ.get(var, "")
         for part in value.split(":"):
             match = re.match(r"([a-z]{2,3})(?:[_.@-]|$)", part.strip().lower())
             if match:
-                # Ensimmäinen kielikoodi ratkaisee; ei-tuettu kieli -> oletus (englanti).
+                # The first language code decides; an unsupported language -> default (English).
                 return match.group(1) if match.group(1) in LANGUAGES else DEFAULT_LANGUAGE
     return DEFAULT_LANGUAGE
 
 
 def resolve(setting: str) -> str:
-    """Muuttaa asetuksen (`auto`, `fi`, `en`) varsinaiseksi kielikoodiksi."""
+    """Converts a setting (`auto`, `fi`, `en`) into an actual language code."""
     if setting == AUTO:
         return detect_system_language()
     return setting if setting in LANGUAGES else DEFAULT_LANGUAGE
 
 
 def set_language(setting: str) -> str:
-    """Ottaa kielen käyttöön ja palauttaa käytetyn kielikoodin."""
+    """Activates the language and returns the language code that is used."""
     global _current
     _current = resolve(setting)
     return _current
@@ -115,6 +115,6 @@ def get_language() -> str:
 
 
 def tr(key: str, **kwargs: object) -> str:
-    """Palauttaa avainta vastaavan tekstin nykyisellä kielellä."""
+    """Returns the text for the key in the current language."""
     text = STRINGS.get(_current, {}).get(key) or STRINGS[DEFAULT_LANGUAGE].get(key, key)
     return text.format(**kwargs) if kwargs else text

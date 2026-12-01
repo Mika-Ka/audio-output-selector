@@ -1,5 +1,7 @@
 # Äänilähdön vaihtaja
 
+[English](README.en.md)
+
 Vaihtaa äänilähdön automaattisesti BT-kuulokkeisiin, kun ne kytketään, ja takaisin esimerkiksi HDMI:hin, kun ne sammutetaan. Tehty Ubuntu 26.04:lle (PipeWire/WirePlumber), jossa tämä ei enää tapahdu automaattisesti.
 
 ## Kokeile ensin nopeaa korjausta
@@ -20,7 +22,25 @@ Jos tämä auttaa, ohjelmaa ei tarvita.
 
 Muita asennettavia riippuvuuksia ei ole.
 
-## Käynnistys
+## Asennus .deb-paketista (suositus)
+
+Ubuntulle on valmis asennuspaketti, jonka voi ladata ja asentaa ilman hakemiston kloonausta:
+
+```bash
+sudo apt install ./audio-output-selector_1.0.0_all.deb
+```
+
+`apt` asentaa tarvittavat riippuvuudet (`python3-gi`, `gir1.2-gtk-4.0`, `pulseaudio-utils`) automaattisesti. Asennuksen jälkeen ohjelma löytyy sovellusvalikosta ja komennolla `audio-output-selector`. Mukana tulee myös systemd-palvelu, joka ei ole oletuksena päällä: `systemctl --user enable --now audio-output-selector`. Poisto: `sudo apt remove audio-output-selector`. Asetukset (`~/.config/audio-output-selector/`) jäävät poistossa paikoilleen.
+
+### Paketin rakentaminen
+
+```bash
+./packaging/build-deb.sh
+```
+
+Skripti tuottaa tiedoston `dist/audio-output-selector_<versio>_all.deb`. Versio luetaan tiedostosta `audio_output_selector/__init__.py`. Uuden version julkaisu: nosta `__version__`, aja skripti ja liitä `.deb` GitHubin julkaisuun (Releases).
+
+## Käynnistys ilman pakettia
 
 Aja projektin hakemistosta:
 
@@ -137,6 +157,7 @@ Rakenne:
 - `audio_output_selector/gui.py` – GTK4-käyttöliittymä
 - `audio_output_selector/i18n.py` – kielet ja käännökset
 - `audio_output_selector/__main__.py` – komentorivi
-- `data/` – pikakuvakkeen ja systemd-palvelun mallit sekä kuvake (SVG), joita `install.sh` käyttää
+- `data/` – pikakuvakkeen ja systemd-palvelun mallit sekä kuvake (SVG), joita `install.sh` ja paketti käyttävät
+- `packaging/build-deb.sh` – rakentaa `.deb`-paketin
 - `tests/` – yksikkötestit
 - `PLAN.md` – alkuperäinen suunnitelma

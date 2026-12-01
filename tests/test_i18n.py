@@ -63,7 +63,7 @@ class LanguageSelectionTests(unittest.TestCase):
     def test_auto_detects_system_language(self):
         self.assertEqual(self._detect(LANG="fi_FI.UTF-8"), "fi")
         self.assertEqual(self._detect(LANG="en_US.UTF-8"), "en")
-        self.assertEqual(self._detect(LANG="de_DE.UTF-8"), "en")  # ei tuettu -> englanti
+        self.assertEqual(self._detect(LANG="de_DE.UTF-8"), "en")  # not supported -> English
         self.assertEqual(self._detect(LANGUAGE="fi:en", LANG="en_US.UTF-8"), "fi")
         self.assertEqual(self._detect(LC_ALL="fi_FI.UTF-8", LANG="en_US.UTF-8"), "fi")
         self.assertEqual(self._detect(LANG="C.UTF-8"), "en")

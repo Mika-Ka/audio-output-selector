@@ -1,4 +1,4 @@
-"""GTK4-käyttöliittymä asetuksille ja nykyisen äänilähdön näyttämiselle."""
+"""GTK4 user interface for the settings and for showing the current audio output."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Optional
 
 import gi
 
+gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
@@ -25,7 +26,7 @@ from .i18n import AUTO, LANGUAGES, set_language, tr  # noqa: E402
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 LAUNCHER = PROJECT_DIR / "audio-output-selector"
-ICON_DIR = PROJECT_DIR / "data" / "icons"  # sisältää hicolor/scalable/apps/<APP_ID>.svg
+ICON_DIR = PROJECT_DIR / "data" / "icons"  # contains hicolor/scalable/apps/<APP_ID>.svg
 
 
 class MainWindow(Gtk.ApplicationWindow):
@@ -37,14 +38,14 @@ class MainWindow(Gtk.ApplicationWindow):
         self.state: Optional[State] = None
         self._descriptions: dict[str, str] = {}
         self._add_options: list[str] = []
-        # Kielivalinnat: "auto" ensin, sitten tuetut kielet.
+        # Language choices: "auto" first, then the supported languages.
         self._language_codes: list[str] = [AUTO, *LANGUAGES]
 
         self.set_default_size(480, 640)
         self.connect("close-request", self._on_close_request)
         self._build()
 
-    # -- ikkunan rakennus (kutsutaan uudelleen kielen vaihtuessa)
+    # -- building the window (called again when the language changes)
 
     def _build(self) -> None:
         self.set_title(tr("app_title"))
@@ -61,7 +62,7 @@ class MainWindow(Gtk.ApplicationWindow):
             getattr(root, f"set_margin_{side}")(16)
         self.set_child(root)
 
-        # Nykyinen äänilähtö
+        # Current audio output
         caption = Gtk.Label(label=tr("current_output"), xalign=0)
         caption.add_css_class("dim-label")
         self.current_label = Gtk.Label(label="–", xalign=0, wrap=True, selectable=True)
@@ -69,12 +70,12 @@ class MainWindow(Gtk.ApplicationWindow):
         root.append(caption)
         root.append(self.current_label)
 
-        # Kytkimet
+        # Switches
         root.append(self._switch_row(tr("auto_switch"), self.config.enabled, self._on_enabled_toggled))
         root.append(self._switch_row(tr("autostart"), is_autostart_enabled(), self._on_autostart_toggled))
         root.append(self._language_row())
 
-        # Prioriteettilista
+        # Priority list
         title = Gtk.Label(label=tr("priority_title"), xalign=0)
         title.add_css_class("heading")
         root.append(title)
@@ -86,7 +87,7 @@ class MainWindow(Gtk.ApplicationWindow):
         frame.set_child(scroller)
         root.append(frame)
 
-        # Lisäys
+        # Adding a device
         add_box = Gtk.Box(spacing=6)
         self.add_dropdown = Gtk.DropDown(model=Gtk.StringList(), hexpand=True)
         add_button = Gtk.Button(label=tr("add_button"))
@@ -110,7 +111,7 @@ class MainWindow(Gtk.ApplicationWindow):
             model=Gtk.StringList.new(names), valign=Gtk.Align.CENTER)
         current = self.config.language if self.config.language in self._language_codes else AUTO
         dropdown.set_selected(self._language_codes.index(current))
-        dropdown.connect("notify::selected", self._on_language_selected)  # vasta valinnan asettamisen jälkeen
+        dropdown.connect("notify::selected", self._on_language_selected)  # only after the selection is set
         box.append(dropdown)
         return box
 
@@ -123,7 +124,7 @@ class MainWindow(Gtk.ApplicationWindow):
         box.append(switch)
         return box
 
-    # -- apurit
+    # -- helpers
 
     def _label_for(self, name: str) -> str:
         if name == BLUEZ_PREFIX:
@@ -139,10 +140,10 @@ class MainWindow(Gtk.ApplicationWindow):
     def _show_error(self, message: str) -> None:
         Gtk.AlertDialog(message=message).show(self)
 
-    # -- tapahtumankäsittelijät
+    # -- event handlers
 
     def _on_close_request(self, _window) -> bool:
-        self.set_visible(False)  # jää taustalle
+        self.set_visible(False)  # keep running in the background
         return True
 
     def _on_enabled_toggled(self, switch: Gtk.Switch, _pspec) -> None:
@@ -167,7 +168,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self.config.language = code
         self._save()
         set_language(code)
-        # Rakennetaan ikkuna uudelleen vasta, kun tämä signaali on käsitelty (vanha pudotusvalikko tuhoutuu).
+        # Rebuild the window only after this signal has been handled (the old dropdown gets destroyed).
         GLib.idle_add(self._rebuild_ui)
 
     def _rebuild_ui(self) -> bool:
@@ -195,7 +196,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._save()
         self._rebuild()
 
-    # -- tilan päivitys
+    # -- state updates
 
     def update_state(self, state: State) -> None:
         self.state = state
@@ -215,7 +216,7 @@ class MainWindow(Gtk.ApplicationWindow):
         for index, entry in enumerate(priority):
             self.listbox.append(self._build_row(index, entry, available, default, len(priority)))
 
-        # Ehdotukset lisäämiseen: ne, jotka eivät jo vastaa mitään listan alkiota.
+        # Suggestions for adding: those that do not already match any entry in the list.
         options: list[str] = []
         if BLUEZ_PREFIX not in priority:
             options.append(BLUEZ_PREFIX)
@@ -278,12 +279,12 @@ class Application(Gtk.Application):
 
     def do_startup(self) -> None:
         Gtk.Application.do_startup(self)
-        # Ikkunan kuvake toimii myös ilman asennusta, kun kuvakehakemisto lisätään hakupolulle.
+        # The window icon also works without installation when the icon directory is added to the search path.
         display = Gdk.Display.get_default()
         if display is not None:
             Gtk.IconTheme.get_for_display(display).add_search_path(str(ICON_DIR))
             Gtk.Window.set_default_icon_name(APP_ID)
-        self.hold()  # pidä ohjelma käynnissä myös ilman ikkunaa
+        self.hold()  # keep the program running even without a window
         self.switcher.start()
 
     def do_activate(self) -> None:
